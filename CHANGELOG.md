@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 
 - Get type checking and editor completions when embedding the chat UI in a
@@ -31,6 +33,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - If you're embedding the UI and don't need the demo, install with
   `--omit=optional` to leave out the demo dependencies. ([#1](https://github.com/rwjblue/pi-durable-ui/pull/1))
 
-[unreleased]: https://github.com/rwjblue/pi-durable-ui/compare/v0.1.1...HEAD
+[unreleased]: https://github.com/rwjblue/pi-durable-ui/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rwjblue/pi-durable-ui/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/rwjblue/pi-durable-ui/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rwjblue/pi-durable-ui/tree/v0.1.0
