@@ -13,9 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          node-version: '24'
+          version: '2026.12.2'
+          cache: true
       - run: npm ci --ignore-scripts
       - run: npm run test:release
       - run: npm test
