@@ -12,6 +12,7 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 tar -tzf "$tarball" | LC_ALL=C sort > "$scratch/actual"
 diff -u - "$scratch/actual" <<'EOF'
+package/CHANGELOG.md
 package/LICENSE
 package/README.md
 package/commands.mjs

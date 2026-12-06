@@ -1,19 +1,37 @@
 {
   "name": "@rwjblue/pi-durable-ui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Attach-only terminal UI for Pi Durable conversations",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rwjblue/pi-durable-ui.git"
   },
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": "./index.mjs",
-  "bin": { "pi-durable-ui-self-test": "./self-test.mjs" },
-  "files": ["index.mjs", "commands.mjs", "transcript.mjs", "self-test.mjs", "self-test-controls.mjs", "README.md"],
-  "scripts": { "test": "node --test *.test.mjs" },
-  "engines": { "node": ">=22.19.0" },
+  "bin": {
+    "pi-durable-ui-self-test": "./self-test.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "commands.mjs",
+    "transcript.mjs",
+    "self-test.mjs",
+    "self-test-controls.mjs",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "test:release": "node scripts/changelog.mjs check CHANGELOG.md && node --test scripts/changelog.test.mjs",
+    "release:prepare": "bash scripts/prepare-release.sh"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "1.8.0"
