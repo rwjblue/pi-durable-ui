@@ -5,4 +5,6 @@ commit-message-default: auto
 Use `npm ci --ignore-scripts`, `npm test`, and `bash scripts/check-package.sh`
 from the root. Use `node self-test.mjs --offline` in a terminal for demos;
 connected mode uses real credentials and tools. See [RELEASE.md](RELEASE.md)
-for the staged release process. Do not stage or publish without approval.
+for the release process. For user-visible changes, add an Unreleased changelog
+bullet from the user's point of view, with a link to the PR. Do not push a
+release tag or publish without approval.

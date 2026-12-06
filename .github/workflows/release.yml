@@ -1,20 +1,8 @@
-name: npm release
+name: Release
 
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Version tag pointing to the dispatched main commit (vX.Y.Z)
-        required: true
-      mode:
-        description: Validate only, or stage for npm approval
-        type: choice
-        options: [validate, stage]
-        default: validate
-      bootstrap:
-        description: Use the temporary first-release token instead of npm OIDC
-        type: boolean
-        default: false
+  push:
+    tags: ['v[0-9]*']
 
 permissions:
   contents: read
@@ -36,28 +24,34 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm install --global npm@12.2.3 --ignore-scripts
-      - run: bash scripts/check-release.sh
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_MODE: ${{ inputs.mode }}
+      - name: Verify release tag and generate release notes
+        run: |
+          mkdir -p dist
+          bash scripts/check-release.sh > dist/release-notes.md
       - run: npm ci --ignore-scripts
       - run: npm test
+      - run: npm run test:release
       - run: bash scripts/check-package.sh
       - uses: actions/upload-artifact@v4
         with:
           name: release-tarballs
-          path: dist/*.tgz
+          path: |
+            dist/*.tgz
+            dist/release-notes.md
           if-no-files-found: error
 
-  stage:
+  publish:
     needs: validate
-    if: inputs.mode == 'stage' && github.ref == 'refs/heads/main' && github.ref_protected
+    if: github.ref_protected
     runs-on: ubuntu-latest
     environment: npm-release
     permissions:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -68,14 +62,26 @@ jobs:
         with:
           name: release-tarballs
           path: dist
-      # npm interprets a bare "dist/package.tgz" as a GitHub repository.
-      - name: Stage via npm Trusted Publishing
-        if: '!inputs.bootstrap'
-        run: npm stage publish ./dist/*.tgz --ignore-scripts --access public --provenance
-      - name: Stage first release with the bootstrap token
-        if: inputs.bootstrap
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
+      - name: Publish checked tarballs with npm Trusted Publishing
         run: |
-          test -n "$NODE_AUTH_TOKEN"
-          npm stage publish ./dist/*.tgz --ignore-scripts --access public --provenance
+          version="${GITHUB_REF_NAME#v}"
+          bash scripts/publish-package.sh @rwjblue/pi-durable-ui "$version" "./dist/rwjblue-pi-durable-ui-$version.tgz"
+
+  release-notes:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-tarballs
+          path: dist
+      - name: Create GitHub release from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" --notes-file dist/release-notes.md
+          fi

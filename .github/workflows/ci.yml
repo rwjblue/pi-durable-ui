@@ -17,5 +17,6 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts
+      - run: npm run test:release
       - run: npm test
       - run: bash scripts/check-package.sh

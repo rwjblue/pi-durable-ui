@@ -177,7 +177,7 @@ settings screens or interactive extension hooks. The pane cannot withdraw
 queued messages or interrupt a run. If full stock Pi behavior is required,
 use native workers rather than assuming Durable can reproduce it.
 
-For maintainer release instructions, see the [release checklist](https://github.com/rwjblue/pi-durable-ui/blob/main/RELEASE.md).
+See [what changed](CHANGELOG.md) and the [release checklist](https://github.com/rwjblue/pi-durable-ui/blob/main/RELEASE.md).
 
 ## License
 
