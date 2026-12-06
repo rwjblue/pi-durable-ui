@@ -1,26 +1,26 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
-import { ProcessTerminal, stripTerminalSequences, TuiMainScreen } from "@earendil-works/pi-tui";
-import { runDurableChat } from "./index.mjs";
+import { ProcessTerminal, stripTerminalSequences, TuiMainScreen, type Component } from "@earendil-works/pi-tui";
+import { runDurableChat, type Approval } from "./index.ts";
 
 // Drive the real chat component without taking over stdin or a physical terminal.
-async function chat(t) {
+async function chat(t: TestContext) {
   const tty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   t.after(() => {
     if (tty) Object.defineProperty(process.stdin, "isTTY", tty);
-    else delete process.stdin.isTTY;
+    else Reflect.deleteProperty(process.stdin, "isTTY");
   });
   const width = 60, height = 14;
-  let root, poll, pending;
-  const submissions = [];
-  t.mock.method(TuiMainScreen.prototype, "setFocus", component => { root = component; });
-  for (const method of ["start", "stop", "requestRender"]) t.mock.method(TuiMainScreen.prototype, method, () => {});
-  for (const method of ["setTitle", "setProgramStatus"]) t.mock.method(ProcessTerminal.prototype, method, () => {});
+  let root: Component | null = null, poll: (() => void) | undefined, pending: Approval | undefined;
+  const submissions: { id: string; key: string; allow: boolean }[] = [];
+  t.mock.method(TuiMainScreen.prototype, "setFocus", (component: Component | null) => { root = component; });
+  for (const method of ["start", "stop", "requestRender"] as const) t.mock.method(TuiMainScreen.prototype, method, () => {});
+  for (const method of ["setTitle", "setProgramStatus"] as const) t.mock.method(ProcessTerminal.prototype, method, () => {});
   t.mock.getter(ProcessTerminal.prototype, "columns", () => width);
   t.mock.getter(ProcessTerminal.prototype, "rows", () => height);
-  t.mock.method(globalThis, "setInterval", callback => { poll = callback; });
+  t.mock.method(globalThis, "setInterval", (callback: () => void) => { poll = callback; });
   const quit = runDurableChat({ title: "Approval fixture", cwd: "/fixture",
     read: async () => ({ cursor: 0, messages: [], partial: null, tools: [], approval: pending,
       label: "Fixture", program: { state: "idle" } }),
@@ -30,15 +30,16 @@ async function chat(t) {
   await settle();
   return {
     submissions,
-    async show(id, key, lines) {
+    async show(id: string, key: string, lines: string[]) {
       pending = { id, key, lines, title: `Approval ${id}/${key}`, deny: true,
         submit: allow => { submissions.push({ id, key, allow }); return "Decision sent."; },
       };
+      assert.ok(poll);
       poll();
       await settle();
     },
-    press: key => root.handleInput(key),
-    frame: () => root.render(width).map(stripTerminalSequences).join("\n"),
+    press(key: string) { assert.ok(root?.handleInput); root.handleInput(key); },
+    frame() { assert.ok(root); return root.render(width).map(stripTerminalSequences).join("\n"); },
   };
 }
 

@@ -10,36 +10,44 @@
   "publishConfig": {
     "access": "public"
   },
+  "private": true,
   "type": "module",
-  "exports": "./index.mjs",
+  "exports": "./index.ts",
   "bin": {
-    "pi-durable-ui-self-test": "./self-test.mjs"
+    "pi-durable-ui-self-test": "./self-test.ts"
   },
   "files": [
-    "index.mjs",
-    "commands.mjs",
-    "transcript.mjs",
-    "self-test.mjs",
-    "self-test-controls.mjs",
+    "index.ts",
+    "adapter.ts",
+    "commands.ts",
+    "transcript.ts",
+    "self-test.ts",
+    "self-test-controls.ts",
     "README.md",
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node --test *.test.mjs",
-    "test:release": "node scripts/changelog.mjs check CHANGELOG.md && node --test scripts/changelog.test.mjs",
+    "test": "node --test \"*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json",
+    "pack:release": "node scripts/pack.ts",
+    "test:release": "node scripts/changelog.ts check CHANGELOG.md && node --test scripts/changelog.test.ts",
     "release:prepare": "bash scripts/prepare-release.sh"
   },
   "engines": {
     "node": ">=22.19.0"
   },
   "dependencies": {
+    "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "1.8.0"
   },
   "optionalDependencies": {
     "@earendil-works/chord": "1.8.0",
-    "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-durable": "1.8.0",
     "@earendil-works/pi-schema": "1.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "typescript": "6.0.3"
   }
 }

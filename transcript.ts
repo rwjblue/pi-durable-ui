@@ -1,37 +1,44 @@
 import { AssistantMessageComponent, createReadToolDefinition, ToolExecutionComponent, UserMessageComponent } from "@earendil-works/pi-coding-agent";
-import { Container } from "@earendil-works/pi-tui";
+import type { AssistantMessage, Message, TextContent } from "@earendil-works/pi-ai";
+import { Container, type Editor, type TUI } from "@earendil-works/pi-tui";
+import type { ChatSnapshot } from "./adapter.ts";
 
 // Only render text; never pass model/tool output through as terminal escapes.
-export const clean = value => String(value ?? "").replace(/[\p{Cc}\p{Cf}]/gu, char =>
+export const clean = (value: unknown) => String(value ?? "").replace(/[\p{Cc}\p{Cf}]/gu, char =>
   char === "\n" ? "\n" : char === "\t" ? "    " : "�");
-const parts = content => typeof content === "string" ? [{ type: "text", text: clean(content) }] :
+type RenderableContent = string | readonly ({ type: string; text?: string })[] | undefined;
+const parts = (content: RenderableContent): TextContent[] => typeof content === "string" ? [{ type: "text", text: clean(content) }] :
   (content ?? []).flatMap(part => part.type === "text" ? [{ type: "text", text: clean(part.text) }] : []);
-const assistant = message => ({ ...message, errorMessage: clean(message.errorMessage), content: message.content.flatMap(part => {
+const assistant = (message: AssistantMessage): AssistantMessage => ({
+  ...message, errorMessage: clean(message.errorMessage), content: message.content.flatMap<AssistantMessage["content"][number]>(part => {
   if (part.type === "thinking") return [{ type: "thinking", thinking: clean(part.thinking) }];
   if (part.type === "toolCall") return [part]; // AssistantMessageComponent does not render arguments.
   return parts([part]);
-}) });
-const safeArgs = value => typeof value === "string" ? clean(value) : Array.isArray(value) ? value.map(safeArgs) :
+  }),
+});
+const safeArgs = (value: unknown): unknown => typeof value === "string" ? clean(value) : Array.isArray(value) ? value.map(safeArgs) :
   value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [clean(k), safeArgs(v)])) : value;
 
-export function createTranscript(tui, cwd, editor) {
+export function createTranscript(tui: TUI, cwd: string, editor: Pick<Editor, "addToHistory">) {
   const rows = new Container(), partial = new AssistantMessageComponent();
-  const tools = new Map();
+  const tools = new Map<string, { component: ToolExecutionComponent; done?: true; output?: string | undefined }>();
   // Use Pi's path colors and syntax highlighting for read. Never retain or invoke the tool's execute function.
   const { renderCall, renderResult } = createReadToolDefinition(cwd);
   const readRenderers = { renderCall, renderResult };
   let expanded = false, lastPartial = "", lastAnswer = "";
-  function newTool(id, name, args) {
+  let previousPartial: AssistantMessage | undefined;
+  function newTool(id: string, name: string, args?: unknown) {
     const renderers = name === "read" ? readRenderers : {}; // Other tools use Pi's compact generic card.
     const component = new ToolExecutionComponent(clean(name), id, safeArgs(args), { showImages: false }, renderers, tui, cwd);
     component.setArgsComplete();
     component.setExpanded(expanded);
-    tools.set(id, { component });
+    const row: { component: ToolExecutionComponent; done?: true } = { component };
+    tools.set(id, row);
     rows.addChild(component);
-    return tools.get(id);
+    return row;
   }
   return {
-    append(message) {
+    append(message: Message) {
       if (message.role === "user") {
         const text = parts(message.content).map(part => part.text).join("\n");
         rows.addChild(new UserMessageComponent(text));
@@ -49,11 +56,17 @@ export function createTranscript(tui, cwd, editor) {
         row.done = true;
       }
     },
-    update(view) {
+    update(view: Pick<ChatSnapshot, "partial" | "tools">) {
       const next = JSON.stringify(view.partial);
       if (next !== lastPartial) {
         lastPartial = next;
-        partial.updateContent(view.partial ? assistant(view.partial) : { content: [] }, Boolean(view.partial));
+        if (view.partial) {
+          previousPartial = assistant(view.partial);
+          partial.updateContent(previousPartial, true);
+        } else if (previousPartial) {
+          partial.updateContent({ ...previousPartial, content: [] }, false);
+          previousPartial = undefined;
+        }
       }
       for (const { callId, status, output } of view.tools) {
         const row = tools.get(callId);
@@ -69,6 +82,6 @@ export function createTranscript(tui, cwd, editor) {
       return expanded;
     },
     invalidate() { rows.invalidate(); partial.invalidate(); },
-    render(width) { return [...rows.render(width), ...partial.render(width)]; },
+    render(width: number) { return [...rows.render(width), ...partial.render(width)]; },
   };
 }

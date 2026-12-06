@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 out="${1:-dist}"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
-package="$(npm pack --ignore-scripts --pack-destination "$out" --json | node -pe 'Object.values(JSON.parse(require("node:fs").readFileSync(0)))[0].filename')"
+root="$PWD"
+package="$(npm run --silent pack:release -- "$out" | node -pe 'Object.values(JSON.parse(require("node:fs").readFileSync(0)))[0].filename')"
 tarball="$out/$package"
 
 scratch="$(mktemp -d)"
@@ -15,12 +16,15 @@ diff -u - "$scratch/actual" <<'EOF'
 package/CHANGELOG.md
 package/LICENSE
 package/README.md
-package/commands.mjs
-package/index.mjs
+package/adapter.d.ts
+package/adapter.js
+package/commands.js
+package/index.d.ts
+package/index.js
 package/package.json
-package/self-test-controls.mjs
-package/self-test.mjs
-package/transcript.mjs
+package/self-test-controls.js
+package/self-test.js
+package/transcript.js
 EOF
 
 for mode in include omit; do
@@ -31,7 +35,15 @@ for mode in include omit; do
     npm install --ignore-scripts --no-audit --no-fund "--$mode=optional" "$tarball"
     node --input-type=module -e 'import { runDurableChat } from "@rwjblue/pi-durable-ui"; if (typeof runDurableChat !== "function") process.exit(1)'
     if [[ "$mode" == include ]]; then
-      npm exec --package="$tarball" -- pi-durable-ui-self-test --help
+      npm exec --offline -- pi-durable-ui-self-test --help
+    else
+      printf '%s\n' \
+        'import { runDurableChat, type DurableChatAdapter } from "@rwjblue/pi-durable-ui";' \
+        'const adapter: DurableChatAdapter = { title: "Fixture", cwd: "/", read: cursor => ({ cursor, messages: [], partial: null, tools: [], label: "Ready", program: { state: "idle" } }), submit: () => "Sent." };' \
+        'const detach: () => void = runDurableChat(adapter);' \
+        '// @ts-expect-error: submit must be a function' \
+        'runDurableChat({ ...adapter, submit: "no" });' > consumer.mts
+      node "$root/node_modules/typescript/bin/tsc" --noEmit --strict --skipLibCheck --target ES2024 --module NodeNext consumer.mts
     fi
   )
 done

@@ -5,6 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Get type checking and editor completions when embedding the chat UI in a
+  TypeScript app, even when installing with `--omit=optional`.
+  ([#6](https://github.com/rwjblue/pi-durable-ui/pull/6))
+
 ## [0.1.1] - 2026-12-06
 
 ### Added

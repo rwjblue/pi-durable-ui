@@ -2,13 +2,24 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, relative, sep } from "node:path";
 import { getSelectListTheme, getSettingsListTheme, initTheme } from "@earendil-works/pi-coding-agent";
 import { Editor, KeybindingsManager, matchesKey, ProcessTerminal, setKeybindings, truncateToWidth,
-  TuiMainScreen, TUI_KEYBINDINGS, visibleWidth } from "@earendil-works/pi-tui";
-import { COMMAND_KEYS, createCommands, modelName } from "./commands.mjs";
-import { clean, createTranscript } from "./transcript.mjs";
+  TuiMainScreen, TUI_KEYBINDINGS, visibleWidth, type ProgramStatus } from "@earendil-works/pi-tui";
+import { COMMAND_KEYS, createCommands, modelName } from "./commands.ts";
+import { clean, createTranscript } from "./transcript.ts";
+import type { Action, Approval, ChatSnapshot, DurableChatAdapter, DurableChatOptions, Review } from "./adapter.ts";
+
+export type * from "./adapter.ts";
+
+type Style = (text: string) => string;
+type ApprovalKey = Pick<Approval, "id" | "key">;
+type ReviewLayout = {
+  width: number; height: number; page: number; scroll: number; reviewed: number;
+  rows: string[]; start: number; complete: boolean; shown: boolean;
+};
+type ActiveReview = (Review | Approval) & { layout?: ReviewLayout | undefined };
 
 // Approval text must not use word wrapping that drops spaces at line breaks.
 const segmenter = new Intl.Segmenter();
-function exactRows(lines, width) {
+function exactRows(lines: readonly string[], width: number) {
   return lines.join("\n").split("\n").flatMap(line => {
     const rows = [];
     let row = "", used = 0;
@@ -22,10 +33,10 @@ function exactRows(lines, width) {
   });
 }
 
-const oneLine = value => clean(value).replaceAll("\n", " ");
-const isApproval = review => review?.id !== undefined;
-const sameApproval = (a, b) => isApproval(a) && a.id === b?.id && a.key === b.key;
-function displayCwd(cwd) {
+const oneLine = (value: unknown) => clean(value).replaceAll("\n", " ");
+const isApproval = (review: ActiveReview | undefined): review is Approval & ActiveReview => !!review && "id" in review;
+const sameApproval = (a: ApprovalKey | undefined, b: ApprovalKey | undefined) => !!a && a.id === b?.id && a.key === b.key;
+function displayCwd(cwd: string) {
   const home = homedir();
   if (!home) return cwd;
   const path = relative(home, cwd);
@@ -34,14 +45,17 @@ function displayCwd(cwd) {
 }
 
 // Foreground UI only. The adapter owns persisted history, execution and authorization.
-export function runDurableChat({ title, cwd, access, model, read, submit, close }, { theme = "dark" } = {}) {
+export function runDurableChat(
+  { title, cwd, access, model, read, submit, close }: DurableChatAdapter,
+  { theme = "dark" }: DurableChatOptions = {},
+): () => void {
   if (!process.stdin.isTTY) throw new Error("Run the Durable chat in a terminal.");
   initTheme(theme);
   const selectList = getSelectListTheme();
   const { selectedText: accent, description: muted } = selectList;
   const { description: dim } = getSettingsListTheme();
   const pwd = oneLine(displayCwd(cwd));
-  function metadata(width) {
+  function metadata(width: number) {
     const current = view?.controls?.model ?? model;
     if (!current) return dim(truncateToWidth(pwd, width));
     const modelText = oneLine(`${modelName(current)}${current.thinkingLevel ? ` · thinking ${current.thinkingLevel}` : ""}`);
@@ -58,22 +72,25 @@ export function runDurableChat({ title, cwd, access, model, read, submit, close 
   const tui = new TuiMainScreen(terminal);
   const editor = new Editor(tui, { borderColor: muted, selectList }, { paddingX: 1 });
   const transcript = createTranscript(tui, cwd, editor);
-  let cursor = 0, view, status = "Connecting…", scroll = 0, review, dismissed, connected = false, closed = false;
-  let lastProgramStatus, reading, sending = false;
+  let cursor = 0, status = "Connecting…", scroll = 0, connected = false, closed = false, sending = false;
+  let view: ChatSnapshot | undefined, review: ActiveReview | undefined, dismissed: ApprovalKey | undefined;
+  let lastProgramStatus: string | undefined, reading: Promise<void> | undefined;
   const commands = createCommands({ cwd, access, editor, keys, theme: selectList,
-    controls: () => connected ? view.controls : undefined,
+    controls: () => connected ? view?.controls : undefined,
     apply(snapshot, action, draft) {
       if (!connected || sending) { status = "Another action is in flight."; return; }
+      const submitControl = snapshot.submit;
+      if (!submitControl) { status = "That action is not available."; return; }
       if (draft !== undefined) { editor.setText(""); scroll = 0; }
       status = action.type === "compact" ? "Requesting compaction…" : "Sending…";
-      void act(() => snapshot.submit(action), draft);
+      void act(() => submitControl.call(snapshot, action), draft);
     },
     perform: action => { if (!sending) void act(action); },
     status: value => { status = value; }, lastAnswer: transcript.lastAnswer, quit,
   });
   function repaint() { if (!closed) tui.requestRender(); }
   function resetReviewLayout() { if (review) review.layout = undefined; }
-  const signals = ["SIGHUP", "SIGINT", "SIGTERM"];
+  const signals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
   function quit() {
     if (closed) return;
     closed = true;
@@ -84,14 +101,14 @@ export function runDurableChat({ title, cwd, access, model, read, submit, close 
     tui.stop();
     close?.();
   }
-  async function act(action, draft) {
+  async function act(action: Action, draft?: string) {
     sending = true;
     try {
       const next = await action();
       if (typeof next === "string") status = next;
       else if (next && !closed && !review) { commands.cancel(); review = { ...next }; }
     } catch (err) {
-      status = err.message;
+      status = err instanceof Error ? err.message : String(err);
       if (draft !== undefined && !editor.getText()) editor.setText(draft);
     } finally {
       // A read already in flight may predate this action. Refresh even after a rejection.
@@ -107,13 +124,13 @@ export function runDurableChat({ title, cwd, access, model, read, submit, close 
     review = undefined;
     return choice;
   }
-  function handleReview(key) {
+  function handleReview(key: string, current: ActiveReview) {
     if (matchesKey(key, "escape") || matchesKey(key, "ctrl+c")) {
       closeReview();
       status = "Review closed. Nothing sent.";
       return;
     }
-    const frame = review.layout;
+    const frame = current.layout;
     if (!connected || sending || !frame?.shown || frame.width !== terminal.columns || frame.height !== terminal.rows) return;
     if (matchesKey(key, "pageUp") || matchesKey(key, "pageDown")) {
       frame.scroll = Math.max(0, frame.start + frame.page * (matchesKey(key, "pageUp") ? -1 : 1));
@@ -121,20 +138,21 @@ export function runDurableChat({ title, cwd, access, model, read, submit, close 
       return;
     }
     const yes = matchesKey(key, "y"), no = matchesKey(key, "n");
-    if (!frame.complete || !(yes || (no && review.deny))) return;
-    const choice = closeReview();
+    if (!frame.complete || !(yes || (no && current.deny))) return;
+    closeReview();
     status = "Sending…";
-    void act(() => choice.submit(yes));
+    void act(() => current.submit(yes));
   }
-  function renderReview(width, height, page) {
-    const line = (style, value) => style(truncateToWidth(value, width));
+  function renderReview(review: ActiveReview, width: number, height: number, page: number) {
+    const line = (style: Style, value: string) => style(truncateToWidth(value, width));
     if (width < 24 || page < 1) {
       resetReviewLayout();
       return [line(accent, "Resize · Esc closes review")];
     }
     if (review.layout?.width !== width || review.layout?.height !== height || review.layout?.page !== page) {
       // Adapter review lines must already escape invisible characters without losing information.
-      review.layout = { width, height, page, scroll: 0, reviewed: 0, rows: exactRows(review.lines.map(clean), width - 2) };
+      review.layout = { width, height, page, scroll: 0, reviewed: 0, rows: exactRows(review.lines.map(clean), width - 2),
+        start: 0, complete: false, shown: false };
     }
     const frame = review.layout;
     const { rows } = frame;
@@ -152,9 +170,9 @@ export function runDurableChat({ title, cwd, access, model, read, submit, close 
   const root = {
     focused: false,
     invalidate() { editor.invalidate(); transcript.invalidate(); },
-    handleInput(key) {
+    handleInput(key: string) {
       if (matchesKey(key, "ctrl+d") && (review || (!commands.active && !editor.getText()))) { quit(); return; }
-      if (review) handleReview(key);
+      if (review) handleReview(key, review);
       else if (commands.input(key)) { repaint(); return; }
       else if (keys.matches(key, "app.tools.expand")) status = `Tool output ${transcript.toggleTools() ? "expanded" : "collapsed"}.`;
       else if (!editor.isShowingAutocomplete() && matchesKey(key, "pageUp")) scroll += 12;
@@ -163,23 +181,24 @@ export function runDurableChat({ title, cwd, access, model, read, submit, close 
       else editor.handleInput(key);
       repaint();
     },
-    render(width) {
+    render(width: number) {
       const height = terminal.rows;
-      const line = (style, value) => style(truncateToWidth(oneLine(value), width));
+      const line = (style: Style, value: string) => style(truncateToWidth(oneLine(value), width));
       if (height < 6 || width < 3) { resetReviewLayout(); commands.cancel(); return [line(accent, "Resize · Ctrl+D detach")]; }
       const rows = transcript.render(width);
       const top = [line(accent, access ? `${title} · ${access}` : title)];
       const footer = [metadata(width), line(dim, view?.controls ? "/help · Ctrl+O tools · Ctrl+D detach" :
         "Ctrl+O tools · PgUp/PgDn scroll · Ctrl+D detach (empty editor)")];
-      const waiting = connected && view.program.state === "blocked";
-      const info = [line(waiting ? accent : muted, connected ? view.label : "Disconnected; reconnect only reads history."), line(muted, status)];
+      const live = connected ? view : undefined;
+      const waiting = live?.program.state === "blocked";
+      const info = [line(waiting ? accent : muted, live?.label ?? "Disconnected; reconnect only reads history."), line(muted, status)];
       let bottom;
       if (review) {
         // Pin the exact review above the key hints, leaving a few transcript lines visible.
         const available = height - top.length - info.length - footer.length - 2; // Review title and confirmation.
-        bottom = renderReview(width, height, available - Math.min(3, Math.max(0, available - 1)));
+        bottom = renderReview(review, width, height, available - Math.min(3, Math.max(0, available - 1)));
       } else if (commands.active) {
-        bottom = commands.render(width, height - top.length - info.length - footer.length, root.focused);
+        bottom = commands.render(width, height - top.length - info.length - footer.length, root.focused) ?? [];
       } else {
         editor.focused = root.focused;
         bottom = editor.render(width);
@@ -229,7 +248,7 @@ export function runDurableChat({ title, cwd, access, model, read, submit, close 
     } catch { connected = false; commands.cancel(); resetReviewLayout(); }
     finally {
       if (!closed) {
-        const next = connected ? view.program : { state: "error", message: "Disconnected" };
+        const next: ProgramStatus = (connected ? view?.program : undefined) ?? { state: "error", message: "Disconnected" };
         const signature = JSON.stringify(next);
         if (signature !== lastProgramStatus) {
           lastProgramStatus = signature;
