@@ -28,6 +28,7 @@ jobs:
           mkdir -p dist
           bash scripts/check-release.sh > dist/release-notes.md
       - run: npm ci --ignore-scripts
+      - run: npm run typecheck
       - run: npm test
       - run: npm run test:release
       - run: bash scripts/check-package.sh

@@ -4,7 +4,7 @@ commit-message-default: auto
 
 Install the pinned toolchain from the root with `mise install --locked`.
 Use `mise exec --` for `npm ci --ignore-scripts`, `npm test`, and
-`bash scripts/check-package.sh`. Run `mise exec -- node self-test.mjs --offline`
+`bash scripts/check-package.sh`. Run `mise exec -- node self-test.ts --offline`
 in a terminal for demos; connected mode uses real credentials and tools.
 Use Node's bundled npm. When changing the Node pin, refresh `mise.lock`
 with `mise lock`.

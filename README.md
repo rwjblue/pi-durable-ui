@@ -25,9 +25,17 @@ and use the repository's pinned Node.js and its bundled npm:
 ```sh
 mise install --locked
 mise exec -- npm ci --ignore-scripts
-mise exec -- node self-test.mjs --offline
+mise exec -- node self-test.ts --offline
 mise exec -- npm test
+mise exec -- npm run typecheck
 ```
+
+Node runs TypeScript source directly in a checkout and through a normal
+`npm link /path/to/pi-durable-ui` into a consumer. A TypeScript consumer
+checking against that source link can enable `allowImportingTsExtensions`
+in its no-emit config. Public npm installs instead run JavaScript and
+include declaration files; no consumer compiler flags are necessary.
+Compilation is only for the release tarball (`npm run pack:release -- dist`).
 
 **Connected mode** reads Pi's normal profile (or `PI_CODING_AGENT_DIR`). It
 uses Pi's provider and auth runtime, including `models.json`, saved logins,
@@ -72,7 +80,7 @@ completion, a picker, or a review; it doesn't interrupt host work.
 Both modes use a real Durable Harness and temporary SQLite, separate from
 Pi's session history. They are not background hosts: **Ctrl+D** on an empty
 editor exits and removes the scratch database. It does not undo tool actions.
-Use [`self-test.mjs`](self-test.mjs) to try a Durable tool or plugin in an
+Use [`self-test.ts`](self-test.ts) to try a Durable tool or plugin in an
 isolated registry. Run `mise exec -- npm test` in this package for the offline command,
 settings, review, admission, and compaction tests.
 
@@ -85,7 +93,8 @@ npm install @rwjblue/pi-durable-ui
 ```
 
 If you're only embedding the UI, you can add `--omit=optional` to skip the
-demo's dependencies. Run your adapter in a terminal:
+demo-only dependencies. TypeScript consumers can import `DurableChatAdapter`,
+`ChatSnapshot`, and `ControlAction` from the same package. Run your adapter in a terminal:
 
 ```js
 import { runDurableChat } from "@rwjblue/pi-durable-ui";
@@ -157,7 +166,7 @@ settings and required idle state, including at confirmation. Never change
 profile defaults or silently fall back to another model or admission mode.
 The client refreshes after success or failure and never guesses the new model.
 Live approvals take priority over client pickers. See
-[`self-test-controls.mjs`](self-test-controls.mjs) for an in-process example.
+[`self-test-controls.ts`](self-test-controls.ts) for an in-process example.
 
 ## Scope and findings
 

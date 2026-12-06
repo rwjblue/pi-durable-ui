@@ -1,8 +1,11 @@
 # Release Pi Durable UI
 
 Push a protected version tag to publish. That tag is the release approval.
-The release workflow tests the tagged commit, checks the tarballs, publishes
-to npm with provenance, and creates a GitHub release from the changelog.
+The release workflow tests the tagged commit, stages JavaScript and declarations
+in a temporary directory, checks the tarball, and publishes that exact tarball to
+npm with provenance before creating the GitHub release. Checkout tests and
+source links don't compile anything. Use `npm run pack:release -- dist` to make
+a publishable tarball locally; don't pack the private checkout itself.
 
 ## Prepare a release
 
