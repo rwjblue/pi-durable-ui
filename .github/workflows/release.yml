@@ -68,13 +68,14 @@ jobs:
         with:
           name: release-tarballs
           path: dist
+      # npm interprets a bare "dist/package.tgz" as a GitHub repository.
       - name: Stage via npm Trusted Publishing
         if: '!inputs.bootstrap'
-        run: npm stage publish dist/*.tgz --ignore-scripts --access public --provenance
+        run: npm stage publish ./dist/*.tgz --ignore-scripts --access public --provenance
       - name: Stage first release with the bootstrap token
         if: inputs.bootstrap
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
         run: |
           test -n "$NODE_AUTH_TOKEN"
-          npm stage publish dist/*.tgz --ignore-scripts --access public --provenance
+          npm stage publish ./dist/*.tgz --ignore-scripts --access public --provenance
