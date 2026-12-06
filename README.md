@@ -19,12 +19,14 @@ The `--` separates npm's options from the demo command. Omit the trailing
 `--offline` to use your normal Pi connection. The demo also accepts `--help`
 and `--model <provider/model[:thinking]>`.
 
-To run from a checkout, use these commands from the repository root:
+To run from a checkout, install [mise](https://mise.jdx.dev/getting-started.html)
+and use the repository's pinned Node.js and its bundled npm:
 
 ```sh
-npm ci --ignore-scripts
-node self-test.mjs --offline
-npm test
+mise install --locked
+mise exec -- npm ci --ignore-scripts
+mise exec -- node self-test.mjs --offline
+mise exec -- npm test
 ```
 
 **Connected mode** reads Pi's normal profile (or `PI_CODING_AGENT_DIR`). It
@@ -71,7 +73,7 @@ Both modes use a real Durable Harness and temporary SQLite, separate from
 Pi's session history. They are not background hosts: **Ctrl+D** on an empty
 editor exits and removes the scratch database. It does not undo tool actions.
 Use [`self-test.mjs`](self-test.mjs) to try a Durable tool or plugin in an
-isolated registry. Run `npm test` in this package for the offline command,
+isolated registry. Run `mise exec -- npm test` in this package for the offline command,
 settings, review, admission, and compaction tests.
 
 ## Install or embed the package
